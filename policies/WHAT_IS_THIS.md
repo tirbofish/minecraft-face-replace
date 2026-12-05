@@ -1,0 +1,1 @@
+this is a website that allows you to redact your face (or your friends) by overlaying their minecraft skin on-top. this website does not steal any personal data and automatically deletes your photos 3 minutes after your last request (so download quickly). 

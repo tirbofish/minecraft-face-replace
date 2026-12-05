@@ -38,7 +38,6 @@ Limits are per IP address, per minute:
 - `POST /replace`: 10
 - `GET /head/<username>`: 30
 - every other API request: 60
-- loading the website: 30
 
 Every API response has `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers. The reset is in seconds. Going over the limit returns `429` with a `Retry-After` header.
 

@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mcface",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+
+  // Only the website: the built files from `bun run build`.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Everything else is served as a file without running worker.ts.
+    "run_worker_first": ["/api", "/api/*"]
+  },
+
+  // A route, not a custom domain: the hostname keeps its DNS record, so
+  // mcface.tirbo.fish/api still reaches the API that already runs there.
+  "routes": [{ "pattern": "mcface.tirbo.fish/*", "zone_name": "tirbo.fish" }],
+
+  // Only reachable on mcface.tirbo.fish. On workers.dev, passing /api on
+  // to the same hostname would call this Worker again.
+  "workers_dev": false,
+  "preview_urls": false
+}

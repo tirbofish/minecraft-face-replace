@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { Check, Download, Loader2, X } from "lucide-react";
+import { Check, ChevronDown, Download, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import "./index.css";
 // One source for these pages: the same files are in the repo.
 import policy from "../policies/PRIVACY_POLICY.md" with { type: "text" };
 import apiDocs from "../docs/API.md" with { type: "text" };
+import whatIsThis from "../policies/WHAT_IS_THIS.md" with { type: "text" };
 
 type Step = "upload" | "faces" | "done";
 // `head` is the square the Minecraft head will cover, hair included (from the server).
@@ -18,7 +19,7 @@ type Face = {
   w: number;
   h: number;
   confidence: number;
-  head: { x: number; y: number; size: number };
+  head?: { x: number; y: number; size: number }; // missing from older APIs
 };
 type Pick = {
   username: string;
@@ -87,8 +88,17 @@ function upload(file: File, onProgress: (p: Progress) => void) {
   });
 }
 
+/** head_box() in skin.py when the eyes are unknown: 1.45x the face, bottom at the chin. */
+function fallbackHead(f: Face) {
+  const size = Math.round(Math.max(f.w, f.h) * 1.45);
+  return { x: f.x + Math.floor(f.w / 2) - Math.floor(size / 2), y: f.y + f.h - size, size };
+}
+
 /** The square a head covers, as % of the image. The server computes it. */
-function headBox({ head }: Face, W: number, H: number) {
+function headBox(face: Face, W: number, H: number) {
+  // An older API sends no `head`. The website and the API deploy separately,
+  // so fall back to the same square the server uses, without the eye lineup.
+  const head = face.head ?? fallbackHead(face);
   return {
     left: `${(head.x / W) * 100}%`,
     top: `${(head.y / H) * 100}%`,
@@ -370,6 +380,18 @@ export function App() {
           </label>
         )}
 
+        {step === "upload" && (
+          <details className="group rounded-lg border px-4 py-3 text-[15px] leading-relaxed">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm [&::-webkit-details-marker]:hidden">
+              what is this website?
+              <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="flex flex-col gap-3 pt-3">
+              <DocBody text={whatIsThis} />
+            </div>
+          </details>
+        )}
+
         {step === "faces" && photo && (
           <>
             <div
@@ -529,8 +551,13 @@ type Block =
  * ``` code fences and paragraphs. Enough for them, no library needed.
  */
 function parseDoc(text: string): Block[] {
+  text = text.replaceAll("{origin}", location.origin);
+  // Bun's dev server hands over .md files as HTML unless md-text.ts is loaded
+  // (it only loads at startup). Read that HTML too, so the pages never break.
+  if (text.trimStart().startsWith("<")) return blocksFromHtml(text);
+
   const blocks: Block[] = [];
-  const lines = text.replace(/\r/g, "").replaceAll("{origin}", location.origin).split("\n");
+  const lines = text.replace(/\r/g, "").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (line.startsWith("```")) {
@@ -552,6 +579,27 @@ function parseDoc(text: string): Block[] {
   return blocks;
 }
 
+/** The same blocks, read from markdown that was already turned into HTML. */
+function blocksFromHtml(html: string): Block[] {
+  // Inline text back to the markdown form Inline reads: <code> becomes `code`.
+  const inline = (el: Element) =>
+    Array.from(el.childNodes, (n) =>
+      n instanceof Element && n.tagName === "CODE" ? `\`${n.textContent}\`` : (n.textContent ?? ""),
+    )
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  return Array.from(body.children).flatMap((el): Block[] => {
+    if (/^H[1-6]$/.test(el.tagName)) return [{ kind: "h", text: el.textContent ?? "" }];
+    if (el.tagName === "UL" || el.tagName === "OL")
+      return [{ kind: "ul", items: Array.from(el.querySelectorAll(":scope > li"), inline) }];
+    if (el.tagName === "PRE") return [{ kind: "code", text: (el.textContent ?? "").replace(/\n$/, "") }];
+    return [{ kind: "p", text: inline(el) }];
+  });
+}
+
 /** Text with `code` spans. */
 function Inline({ text }: { text: string }) {
   return (
@@ -569,33 +617,42 @@ function Inline({ text }: { text: string }) {
   );
 }
 
+/** The blocks of a doc file, without a page around them. */
+function DocBody({ text }: { text: string }) {
+  return (
+    <>
+        {parseDoc(text).map((b, i) =>
+          b.kind === "h" ? (
+            <h3 key={i} className="pt-2 text-base font-semibold">
+              {b.text.toLowerCase()}
+            </h3>
+          ) : b.kind === "ul" ? (
+            <ul key={i} className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
+              {b.items.map((item, j) => (
+                <li key={j}>
+                  <Inline text={item} />
+                </li>
+              ))}
+            </ul>
+          ) : b.kind === "code" ? (
+            <pre key={i} className="overflow-x-auto rounded-lg border bg-card p-4 text-[13px] leading-relaxed">
+              <code>{b.text}</code>
+            </pre>
+          ) : (
+            <p key={i} className="text-muted-foreground">
+              <Inline text={b.text} />
+            </p>
+          ),
+        )}
+    </>
+  );
+}
+
 function Doc({ title, text, onBack }: { title: string; text: string; onBack: () => void }) {
   return (
     <article className="flex max-w-2xl flex-1 flex-col gap-4 pb-10 text-[15px] leading-relaxed">
       <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-      {parseDoc(text).map((b, i) =>
-        b.kind === "h" ? (
-          <h3 key={i} className="pt-2 text-base font-semibold">
-            {b.text.toLowerCase()}
-          </h3>
-        ) : b.kind === "ul" ? (
-          <ul key={i} className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
-            {b.items.map((item, j) => (
-              <li key={j}>
-                <Inline text={item} />
-              </li>
-            ))}
-          </ul>
-        ) : b.kind === "code" ? (
-          <pre key={i} className="overflow-x-auto rounded-lg border bg-card p-4 text-[13px] leading-relaxed">
-            <code>{b.text}</code>
-          </pre>
-        ) : (
-          <p key={i} className="text-muted-foreground">
-            <Inline text={b.text} />
-          </p>
-        ),
-      )}
+      <DocBody text={text} />
       <div>
         <Button variant="outline" onClick={onBack}>
           back
