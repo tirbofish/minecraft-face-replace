@@ -1,2 +1,28 @@
+# Python
 .venv
+*.pyc
+__pycache__
+
+# JS / Bun
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Build output and editor files
 target
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.*
+
+# Test images and app data (uploaded photos)
+*.png
+!assets/*.png
+*.jpg
+*.jpeg
+database.db
+database.db-journal
+storage/
